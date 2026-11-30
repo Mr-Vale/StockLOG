@@ -12,6 +12,7 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from . import clock, services
 from .context import scope
@@ -289,19 +290,20 @@ def adjust_feed(actor, event, data):
 def inventory_page(request, kind="feed"):
     from .feed_inventory import table
     items = list(scope(Inventory, request.user).filter(kind=kind).order_by("retired", "name"))
-    if kind == "feed" and not request.GET.get("removed"):
+    if not request.GET.get("removed"):
         items = [item for item in items if not item.retired]
-    for item in items:
-        item.display_feed_unit = unit_for(item)
-    confirmed = request.session.pop("feed_confirmed", "") if kind == "feed" else ""
+    confirmed = request.session.pop("feed_confirmed", "")
     try:
-        ctx = table(request, items) if kind == "feed" else {}
+        ctx = table(request, items, kind)
     except ValidationError as exc:
-        return render(request, "herd/feed_edit.html", {"title": "Feed Inventory", "error": "; ".join(exc.messages)}, status=400)
+        return render(request, "herd/feed_edit.html", {"title": kind.title() + " Inventory", "label": kind.title(), "inventory_route": kind + "_inventory", "error": "; ".join(exc.messages)}, status=400)
     return render(request, "herd/inventory.html", {
         **ctx,
         "confirmed_submission": confirmed,
-        "kind": kind, "items": items,
+        "kind": kind, "items": items, "label": kind.title(),
+        "inventory_route": kind + "_inventory", "product_route": kind + "_product",
+        "manage_route": "manage_" + kind, "add_route": "add_" + kind,
+        "activity_url": reverse("workflow", args=["feeding"]) if kind == "feed" else reverse("action", args=["treat"]),
         "title": request.user.property.name + (" Feed Inventory" if kind == "feed" else " Chemical Inventory"),
     })
 
@@ -322,12 +324,13 @@ def manage_feed(request, action):
     return manage(request, action)
 
 
-def reviewed_workflow(request, operation, form_class, title):
+def reviewed_workflow(request, operation, form_class, title, *, destination="feed_inventory"):
     actor = request.user
     task = request.POST.get("task")
     form = form_class(actor, request.POST if request.method == "POST" and task == "preview" else None,
                       initial=request.POST.dict() if task == "refresh" else {})
-    ctx = {"form": form, "title": title, "operation": operation}
+    ctx = {"form": form, "title": title, "operation": operation,
+           "chemical_receipt": destination == "chemical_inventory"}
     salt = "feed-workflow:" + str(actor.pk)
     state = None
     try:
@@ -338,8 +341,8 @@ def reviewed_workflow(request, operation, form_class, title):
             # execute checks the exact digest for retries, then version and validation under its lock.
             services.execute(actor, state["key"], operation, state["data"], state["version"])
             request.session["feed_confirmed"] = state["key"]
-            messages.success(request, "Feed record saved." if operation == "receipt" else "Feeding saved." if operation == "feed" else "Feed inventory updated.")
-            return redirect("feed_inventory")
+            messages.success(request, "Stock receipt saved." if operation == "receipt" else "Feeding saved." if operation == "feed" else "Feed inventory updated.")
+            return redirect(destination)
         if task == "preview" and form.is_valid():
             data = form.payload()
             reviewed = services.preview(actor, operation, data)
@@ -371,6 +374,10 @@ def reviewed_workflow(request, operation, form_class, title):
         ctx["error"] = "; ".join(getattr(exc, "messages", [str(exc)]))
         if state:
             initial = state["data"]
+            if ctx["chemical_receipt"] and "effective_at" in initial:
+                at = datetime.fromtimestamp(int(initial["effective_at"]), ZoneInfo(actor.property.timezone))
+                initial = {**initial, "effective_at": at.strftime("%Y-%m-%dT%H:%M:%S"),
+                           "time_offset": at.strftime("%z")}
             if operation == "feed_adjust":
                 initial = {"items": [str(r["item"]) for r in initial["rows"]], "reason": initial["reason"],
                            **{"balance_" + str(r["item"]): r.get("actual") for r in initial["rows"]}}
@@ -390,9 +397,9 @@ def preview_rows(form, details):
     data = form.cleaned_data
     for label, value in details:
         key = labels[label]
-        if key in {"package_price"}:
+        if key == "package_price":
             value = money(value)
-        elif key in {"packages", "package_size", "quantity"}:
+        elif key in {"packages", "package_size", "quantity", "dose_per_head", "whp_days", "esi_days", "restriction_days"} and value != "Not recorded":
             value = compact(value)
             if key == "packages":
                 value += " units"

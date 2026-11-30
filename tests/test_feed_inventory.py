@@ -79,15 +79,15 @@ def test_exact_selected_edits_previews_stale_retry_and_removal(farm):
         assert selected(client, context, [ids[0], ids[0]]).status_code == 400
         page = selected(client, context, ids[:2])
         assert [i.pk for i in page.context["selected_items"]] == ids[:2]
-        rows = {i: dict(actual="12.345678901234", retired="", reason="Counted") for i in ids}
+        rows = {i: dict(units="1.5", retired="", reason="Counted") for i in ids}
         reviewed = preview(client, context, page, rows)
         assert reviewed.context["confirmation"]
-        assert b"Current value" in reviewed.content and b"Proposed value" in reviewed.content
-        assert "12.35 kg" in reviewed.content.decode()
+        assert b"Current Units" in reviewed.content and b"Proposed Units Remaining" in reviewed.content
+        assert "525 kg" in reviewed.content.decode()
         assert not Audit.objects.filter(action="feed_adjust").exists()
         assert save(client, context, reviewed).status_code == 302
         assert save(client, context, reviewed).status_code == 302
-        assert Inventory.objects.get(pk=ids[0]).balance == Decimal("12.345678901234")
+        assert Inventory.objects.get(pk=ids[0]).balance == Decimal("525")
         assert Inventory.objects.get(pk=ids[2]).balance == 35000
         assert Audit.objects.filter(action="feed_adjust").count() == 1
         # A fresh product change invalidates an old reviewed save, retaining entered values.
@@ -95,9 +95,9 @@ def test_exact_selected_edits_previews_stale_retry_and_removal(farm):
         run(b, "stocktake", dict(item=ids[0], actual=10, reason="New count"))
         failed = save(client, context, stale)
         assert b"changed since preview" in failed.content
-        assert failed.context["form"][str(ids[0]) + "_actual"].value() == "12.345678901234"
+        assert failed.context["form"][str(ids[0]) + "_units"].value() == "1.5"
         removal = selected(client, context, ids[:2], "retire")
-        removing = {i: dict(actual=0, retired="on", reason="Removed") for i in ids[:2]}
+        removing = {i: dict(units=0, retired="on", reason="Removed") for i in ids[:2]}
         reviewed = preview(client, context, removal, removing, "retire")
         assert b"Quantity removed" in reviewed.content and b"Resulting stock balance" in reviewed.content
         before = list(Allocation.objects.values_list("pk", "amount"))
@@ -137,10 +137,10 @@ def test_product_details_edit_permission_scope_and_unknown_history(farm):
         b.pic = second
         assert usage(b, item)["cattle"] == 0
         b.pic = admin.pic
-        reviewed = preview(client, context, page, {item.pk: dict(actual="34000.123456789012", retired="", reason="Count")}, path=path)
+        reviewed = preview(client, context, page, {item.pk: dict(units="1.5", retired="", reason="Count")}, path=path)
         assert reviewed.context["confirmation"]
         assert save(client, context, reviewed, path=path).url == path
-        assert Inventory.objects.get(pk=item.pk).balance == Decimal("34000.123456789012")
+        assert Inventory.objects.get(pk=item.pk).balance == Decimal("525")
         assert Audit.objects.filter(action="feed_adjust").count() == 1
         # Historical feed with no cohort or stock posting is unknown, not reconstructed from today's mob.
         Event.objects.create(property=p, pic=admin.pic, actor=b, kind="feed", effective_at=T,
@@ -168,10 +168,10 @@ def test_removal_rules_validation_and_unchanged_historical_costs(farm):
         allocations = list(Allocation.objects.values_list("pk", "amount"))
         client, context = client_for(b)
         page = selected(client, context, [item.pk], "retire")
-        invalid = preview(client, context, page, {item.pk: dict(actual=999999, retired="on", reason="")}, "retire")
+        invalid = preview(client, context, page, {item.pk: dict(units=999999, retired="on", reason="")}, "retire")
         assert invalid.context["form"].errors and not invalid.context.get("confirmation")
         assert Inventory.objects.get(pk=item.pk).balance == 34650
-        good = preview(client, context, page, {item.pk: dict(actual=34600, retired="on", reason="Removed stock")}, "retire")
+        good = preview(client, context, page, {item.pk: dict(units="98.5", retired="on", reason="Removed stock")}, "retire")
         assert save(client, context, good, "retire").status_code == 302
         assert list(Allocation.objects.values_list("pk", "amount")) == allocations
         assert selected(client, context, [item.pk], "retire").status_code == 400
@@ -196,7 +196,7 @@ def test_currency_ui_labels_and_reports_use_symbols(farm):
         assert "AUD" not in reports.build(b, {"dataset": "inventory"})["note"]
         assert financial_tree({"cost": Decimal("12.345")}) == {"cost": "$12.345"}
         stock(b, kind="chemical", stock_unit="L", package_size=20, package_price=250, dose_unit="mL")
-        assert "$0.012500000000 / mL" in client.get("/inventory/chemical/").content.decode()
+        assert "$0.01 / mL" in client.get("/inventory/chemical/").content.decode()
 
 
 def test_selection_tokens_bind_context_actor_and_action(farm):
@@ -207,7 +207,7 @@ def test_selection_tokens_bind_context_actor_and_action(farm):
         page = selected(client, context, [identity])
         token = page.context["selection_token"]
         forged = {"farm_context": context, "selection_token": token, "task": "preview",
-            str(identity) + "_actual": "1", str(identity) + "_reason": "Counted"}
+            str(identity) + "_units": "1", str(identity) + "_reason": "Counted"}
         assert client.post("/inventory/feed/retire/", forged).status_code == 403
         other, other_context = client_for(c)
         assert other.post("/inventory/feed/stocktake/", {**forged, "farm_context": other_context}).status_code == 400

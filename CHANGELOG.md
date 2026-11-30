@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+Share inventory sorting, selection, unit-based edits and review tables across feed
+and chemicals. Show recorded feeding and treatment activity on product details.
+Treatment reviews use stocked batches and recorded fixed doses when available,
+show the respective restriction dates, and refresh if records change before save.
+
+Compatible feature update. The additive migration stores optional dose, WHP and
+ESI defaults. Existing product signatures and combined restrictions are retained.
+
 ## 0.5.0
 
 Use $ for interface currency labels and amounts. Feed Inventory now has sortable

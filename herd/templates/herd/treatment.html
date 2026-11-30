@@ -1,0 +1,66 @@
+{% extends 'herd/base.html' %}{% load static display %}{% block content %}
+<h1>Treatment</h1>
+<p>{{ user.property.name }} · PIC {{ user.pic.number }}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if confirmation %}
+<span data-recovery-reviewed hidden></span>
+<h2>Preview Effect</h2>
+<div class="table">
+<table class="review">
+<thead><tr><th>Treatment Date</th><th>Product</th><th>Batch</th><th>Expiry / manufacture date</th><th>Mob</th><th>Head count</th><th>Dose per head</th><th>Chemical used</th><th>Resulting Stock</th><th>Total Cost</th><th>Cost per Head</th></tr></thead>
+<tbody><tr><td>{{ treatment_date|date:'d/m/Y' }}</td><td>{{ effects.product_name }}</td><td>{{ effects.batch|default:'Not recorded' }}</td><td>{{ effects.date_kind }} {{ effects.date_value|default_if_none:'Not recorded' }}</td><td>{{ effects.mob_name|default:'—' }}</td><td>{{ effects.count }}</td><td>{{ effects.dose|compact }} {{ effects.dose_unit }}</td><td>{{ effects.consumed|compact }} {{ effects.base_unit }}</td><td>{{ effects.balance|compact }} {{ effects.base_unit }}</td><td>{{ effects.cost|money }}</td><td>{{ effects.cost_per_head|money }}</td></tr></tbody>
+</table>
+</div>
+<div class="table">
+<table>
+<thead><tr><th>WHP (days)</th><th>WHP end</th><th>ESI (days)</th><th>ESI end</th><th>Combined restriction end</th></tr></thead>
+<tbody><tr><td>{{ effects.whp_days|default_if_none:'Not recorded' }}</td><td>{{ whp_date|date:'d/m/Y'|default:'Not recorded' }}</td><td>{{ effects.esi_days|default_if_none:'Not recorded' }}</td><td>{{ esi_date|date:'d/m/Y'|default:'Not recorded' }}</td><td>{{ combined_date|date:'d/m/Y' }}</td></tr></tbody>
+</table>
+</div>
+<div class="table">
+<table>
+<thead><tr><th>Animal</th><th>Cost allocation</th></tr></thead>
+<tbody>{% for row in effects.allocations %}<tr><td>{{ row.animal }}</td><td>{{ row.amount|money }}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+<div class="table"><table><thead><tr><th>Administered by</th><th>Notes</th>{% if expired %}<th>Expired-use override reason</th>{% endif %}</tr></thead>
+<tbody><tr><td>{{ effects.administered_by }}</td><td>{{ notes|default:'—' }}</td>{% if expired %}<td>{{ override_reason }}</td>{% endif %}</tr></tbody></table></div>
+<form method="post" data-recovery>
+{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}">
+<input type="hidden" name="confirmed_payload" value="{{ confirmation }}">
+<button>Confirm Save</button>
+</form>
+<form method="post">
+{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}">
+<input type="hidden" name="edit_payload" value="{{ confirmation }}"><button>Return to form</button>
+</form>
+{% elif not products %}
+<p>No eligible chemical stock on this property.</p><a class="button" href="{% url 'chemical_inventory' %}">Chemical Inventory</a>
+{% else %}
+<form method="post" class="entry-form" data-treatment data-recovery>
+{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}">
+{{ form.non_field_errors }}
+<div class="entry-fields">
+{% for field in form %}{% if field.name == 'treatment_date' or field.name == 'animal' or field.name == 'mob' or field.name == 'item' or field.name == 'dose' %}
+<div {% if field.name == 'dose' %}data-treatment-dose{% endif %}>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+{% endif %}{% endfor %}
+</div>
+<div class="table" data-treatment-stock hidden>
+<table><thead><tr><th>Batch</th><th data-treatment-value="date_label">Date</th><th>Dose Unit</th><th>Recorded Dose per Head</th><th>WHP (days)</th><th>ESI (days)</th><th>Combined restriction (days)</th><th>Price</th><th>Cost/Dose Unit</th></tr></thead>
+<tbody><tr><td data-treatment-value="batch"></td><td data-treatment-value="date"></td><td data-treatment-value="dose_unit"></td><td data-treatment-value="dose"></td><td data-treatment-value="whp"></td><td data-treatment-value="esi"></td><td data-treatment-value="combined"></td><td data-treatment-value="price"></td><td data-treatment-value="dose_cost"></td></tr></tbody></table>
+</div>
+<p class="notice" data-expired-warning hidden>This batch expires before the treatment date. Record the expired-use override and its reason to proceed.</p>
+<div data-expired-fields>{{ form.expired_override.as_field_group }}{{ form.override_reason.as_field_group }}</div>
+<details {% if form.errors %}open{% endif %}>
+<summary>Additional treatment details</summary>
+<div class="entry-fields">{% for field in form %}{% if field.name != 'treatment_date' and field.name != 'animal' and field.name != 'mob' and field.name != 'item' and field.name != 'dose' and field.name != 'expired_override' and field.name != 'override_reason' %}
+<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+{% endif %}{% endfor %}</div>
+</details>
+<button>Preview Effect</button>
+</form>
+{{ products|json_script:"chemical-stock" }}
+<script src="{% static 'herd/treatment.js' %}" defer></script>
+{% endif %}
+<p><a href="{% url 'workflow' 'treatment' %}">Cattle Treatment options</a></p>
+{% endblock %}

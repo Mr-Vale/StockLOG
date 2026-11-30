@@ -94,6 +94,11 @@ def dashboard(request):
 
 @login_required
 def action(request, operation):
+    if operation == "treat":
+        from .chemical import treatment
+        return treatment(request)
+    if operation == "receipt" and request.method == "GET" and request.GET.get("kind") == "chemical":
+        return redirect("add_chemical")
     if operation == "feed":
         from .feed import feeding
         return feeding(request)

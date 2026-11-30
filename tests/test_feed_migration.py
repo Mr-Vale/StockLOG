@@ -11,7 +11,7 @@ from django.db.migrations.executor import MigrationExecutor
 def test_legacy_inventory_and_history_survive_feed_unit_migration():
     executor = MigrationExecutor(connection)
     old = [("herd", "0001_initial")]
-    latest = [("herd", "0002_inventory_feed_unit")]
+    latest = [("herd", "0003_chemical_treatment_defaults")]
     executor.migrate(old)
     try:
         apps = executor.loader.project_state(old).apps
@@ -25,7 +25,8 @@ def test_legacy_inventory_and_history_survive_feed_unit_migration():
             base_per_package=350, unit_cost=Decimal(".2"), balance=700, signature="migration-legacy")
         chemical = apps.get_model("herd", "Inventory").objects.create(property=prop, kind="chemical",
             name="Legacy treatment", package_size=100, package_price=50, stock_unit="mL", base_unit="mL",
-            base_per_package=100, unit_cost=Decimal(".5"), balance=50, signature="migration-chemical")
+            base_per_package=100, unit_cost=Decimal(".5"), balance=50, signature="migration-chemical",
+            restriction_days=28)
         posting = apps.get_model("herd", "StockPosting").objects.create(item=item, event=event, quantity=700, value=140)
         animal = apps.get_model("herd", "Animal").objects.create(property=prop, pic=pic)
         presence = apps.get_model("herd", "Presence").objects.create(animal=animal, pic=pic, start=1600000000, arrival=event)
@@ -39,7 +40,10 @@ def test_legacy_inventory_and_history_survive_feed_unit_migration():
         saved = Inventory.objects.get(pk=item.pk)
         assert saved.feed_unit == "" and saved.balance == 700 and saved.unit_cost == Decimal(".2")
         assert saved.signature == "migration-legacy" and saved.base_per_package == 350
-        assert Inventory.objects.get(pk=chemical.pk).balance == 50
+        saved_chemical = Inventory.objects.get(pk=chemical.pk)
+        assert saved_chemical.balance == 50 and saved_chemical.restriction_days == 28
+        assert saved_chemical.dose_per_head is None
+        assert saved_chemical.whp_days is None and saved_chemical.esi_days is None
         assert StockPosting.objects.get(pk=posting.pk).item_id == item.pk
         assert Allocation.objects.get(pk=allocation.pk).presence_id == presence.pk
         assert Allocation.objects.get(pk=allocation.pk).amount == -35
