@@ -61,7 +61,7 @@ def test_separate_pages_same_property_pics_and_chemical_integrations(farm):
         assert chemicals.context["title"] == p.name + " Chemical Inventory"
         assert [i.pk for i in feed.context["items"]] == [hay]
         assert [i.pk for i in chemicals.context["items"]] == [chemical]
-        assert "Stocktake / correction" in chemicals.content.decode()
+        assert "Bulk Edit" in chemicals.content.decode()
         assert "Cattle Treatment" in chemicals.content.decode()
         second = PIC.objects.create(property=p, number="0TEST002")
         b.pic = second

@@ -870,6 +870,16 @@ def receipt(actor, event, data):
     if spec["restriction_days"] < 0:
         raise ValidationError("Restriction days cannot be negative.")
     if kind == "chemical":
+        for field in ("whp_days", "esi_days"):
+            if data.get(field) not in (None, ""):
+                days = number(data[field], nonnegative=True)
+                if days != int(days) or days > 2147483647:
+                    raise ValidationError("WHP and ESI must be whole nonnegative days.")
+                spec[field] = int(days)
+                spec["restriction_days"] = max(spec["restriction_days"], int(days))
+        if data.get("dose_per_head") not in (None, ""):
+            dose_per_head = number(data["dose_per_head"], positive=True)
+            spec["dose_per_head"] = format(dose_per_head.normalize(), "f")
         dose_unit = spec["dose_unit"]
         dose_base = {"L": "mL", "mL": "mL", "kg": "g", "g": "g", "unit": "unit"}.get(
             dose_unit
@@ -1039,6 +1049,12 @@ def feed(actor, event, data):
 
 def treat(actor, event, data):
     animals = targets(actor, data, event.effective_at, event.effective_order)
+    if event.kind == "treat" and data.get("treatment_date"):
+        from .cattle_services import calendar_date, exit_timestamp
+
+        exit_timestamp(actor, data["treatment_date"], event.effective_at)
+        if data.get("mob") and scoped(Mob, actor, data["mob"]).retired:
+            raise ValidationError("Select an available mob.")
     performing = data.get("administered_by") or actor.get_full_name() or actor.username
     cost, qty = Decimal(0), Decimal(0)
     days = 0
@@ -1047,8 +1063,18 @@ def treat(actor, event, data):
         item = scoped(Inventory, actor, data["item"])
         if item.kind != "chemical" or item.retired:
             raise ValidationError("Choose an active chemical item.")
-        dose = number(data.get("dose"), positive=True)
-        unit = data.get("dose_unit") or item.dose_unit
+        if data.get("treatment_date"):
+            if item.balance <= 0:
+                raise ValidationError("Choose a chemical with stock remaining.")
+            recorded = item.dose_per_head
+            supplied = recorded if recorded is not None else data.get("dose")
+            if supplied in (None, ""):
+                raise ValidationError("Enter the actual dose per head.")
+            dose = number(supplied, positive=True)
+            unit = item.dose_unit
+        else:
+            dose = number(data.get("dose"), positive=True)
+            unit = data.get("dose_unit") or item.dose_unit
         if unit not in UNITS:
             raise ValidationError("Unsupported dose unit.")
         base_unit, factor = UNITS[unit]
@@ -1066,6 +1092,7 @@ def treat(actor, event, data):
         )
         if (
             item.date_kind == "expiry"
+            and item.date_value is not None
             and item.date_value < local_day
             and not data.get("expired_override")
         ):
@@ -1074,6 +1101,7 @@ def treat(actor, event, data):
             )
         if (
             item.date_kind == "expiry"
+            and item.date_value is not None
             and item.date_value < local_day
             and not data.get("override_reason")
         ):
@@ -1082,6 +1110,17 @@ def treat(actor, event, data):
             raise ValidationError(
                 "Insufficient chemical stock. Enter the actual dose or correct stock; the system never adjusts doses."
             )
+        if data.get("treatment_date"):
+            effects = clean({
+                "starting_balance": item.balance, "dose": dose, "dose_unit": unit,
+                "unit_cost": item.unit_cost, "batch": item.batch, "date_kind": item.date_kind,
+                "date_value": item.date_value, "whp_days": item.whp_days, "esi_days": item.esi_days,
+                "restriction_days": item.restriction_days,
+                "animals": sorted(str(a.pk) for a in animals),
+            })
+            if data.get("reviewed_treatment") is not None and data["reviewed_treatment"] != effects:
+                raise ValidationError("Treatment effects changed since preview.")
+            event.details.update(dose=str(dose), dose_unit=unit)
         post_stock(event, item, -qty)
         cost = rounded(qty * item.unit_cost)
         days = item.restriction_days
@@ -1091,7 +1130,22 @@ def treat(actor, event, data):
             "date_kind": item.date_kind,
             "date_value": item.date_value,
             "unit_cost": item.unit_cost,
+            "whp_days": item.whp_days,
+            "esi_days": item.esi_days,
         }
+        if data.get("treatment_date"):
+            def restriction_date(period):
+                if period is None:
+                    return None
+                return calendar_date(actor, clock.calendar_days(event.effective_at, period, actor.property.timezone))
+
+            product.update({
+                "balance": item.balance, "base_unit": item.base_unit, "dose": dose, "dose_unit": unit,
+                "cost_per_head": cost / len(animals), "whp_date": restriction_date(item.whp_days),
+                "esi_date": restriction_date(item.esi_days), "combined_date": restriction_date(days),
+                "treatment_snapshot": effects,
+                "mob_name": scoped(Mob, actor, data["mob"]).name if data.get("mob") else "",
+            })
         allocate(event, animals, -cost, "chemical")
     elif event.kind == "treat":
         raise ValidationError(

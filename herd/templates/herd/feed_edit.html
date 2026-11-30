@@ -1,44 +1,39 @@
-{% extends 'herd/base.html' %}{% load display %}{% block content %}
+{% extends 'herd/base.html' %}{% load static display %}{% block content %}
 <h1>{% if product %}{{ product.name }}{% else %}{{ title }}{% endif %}</h1>
 {% if confirmed_submission %}<span id="confirmed-result" data-submission="{{ confirmed_submission }}" hidden></span>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if product %}
-<section class="animal-summary-card"><h2>Feed and stock details</h2><dl class="animal-summary">
-<dt>Feed type</dt><dd>{{ product.feed_type|default:'Not recorded' }}</dd>
-<dt>Units remaining</dt><dd>{{ product.packages_remaining|compact }} units</dd>
-<dt>Remaining stock</dt><dd>{{ product.balance|compact }} {{ product.base_unit }}</dd>
-<dt>Quantity/item</dt><dd>{{ product.package_size|compact }} {{ product.stock_unit }}</dd>
-<dt>Price/item</dt><dd>{{ product.package_price|money }}</dd>
-<dt>Cost/stock unit</dt><dd>{{ product.cost_per_stock_unit|money }} / {{ product.stock_unit }}</dd>
-<dt>Feed unit</dt><dd>{{ feed_unit }}</dd><dt>Stock value</dt><dd>{{ product.remaining_value|money }}</dd>
-<dt>Batch/date</dt><dd>{{ product.batch|default:'Not recorded' }} {{ product.date_kind }} {{ product.date_value|date:'d/m/Y'|default:'Not recorded' }}</dd>
-<dt>Status</dt><dd>{% if product.retired %}Retired{% else %}Current{% endif %}</dd>
-</dl></section>
-<section class="animal-summary-card"><h2>Recorded feeding activity — PIC {{ user.pic.number }}</h2><dl class="animal-summary">
-<dt>Distinct cattle fed</dt><dd>{{ usage.cattle|default_if_none:'Not recorded' }}</dd>
-<dt>Stock entry date</dt><dd>{{ usage.entry|date:'d/m/Y'|default:'Not recorded' }}</dd>
-<dt>Time held</dt><dd>{% if usage.held_days is not None %}{{ usage.held_days }} days{% else %}Not recorded{% endif %}</dd>
-<dt>Total quantity fed</dt><dd>{{ usage.total|compact }} {{ usage.unit }}</dd>
-<dt>Latest feeding date</dt><dd>{% if usage.latest is not None %}{{ usage.latest|user_time:user }}{% else %}Not recorded{% endif %}</dd>
-</dl><p>Feeding figures use recorded event participants for the selected PIC. Stock and stock entry are shared across this property. Reversed feedings are excluded.</p></section>
+<h2>{{ label }} and Stock</h2>
+<div class="table"><table>
+<thead><tr><th>Type</th><th>Units Remaining</th><th>Remaining Stock</th><th>Quantity/Item</th><th>Price/Item</th><th>Cost/Stock Unit</th><th>Stock Value</th><th>Batch</th><th>Expiry / manufacture date</th><th>Status</th>{% if kind == 'feed' %}<th>Feed Unit</th>{% else %}<th>Dose Unit</th><th>Cost/Dose Unit</th><th>Dose per head</th><th>WHP (days)</th><th>ESI (days)</th><th>Combined restriction (days)</th>{% endif %}</tr></thead>
+<tbody><tr><td>{% if kind == 'feed' %}{{ product.feed_type|default:'Not recorded' }}{% else %}{{ product.category }}{% endif %}</td><td>{{ product.packages_remaining|compact }}</td><td>{{ stock_total|compact }} {{ product.stock_unit }}</td><td>{{ product.package_size|compact }} {{ product.stock_unit }}</td><td>{{ product.package_price|money }}</td><td>{{ product.cost_per_stock_unit|money }} / {{ product.stock_unit }}</td><td>{{ product.remaining_value|money }}</td><td>{{ product.batch|default:'Not recorded' }}</td><td>{{ product.date_kind }} {{ product.date_value|date:'d/m/Y'|default:'Not recorded' }}</td><td>{{ product.retired|yesno:'Retired,Current' }}</td>
+{% if kind == 'feed' %}<td>{{ feed_unit }}</td>{% else %}<td>{{ product.dose_unit }}</td><td>{{ product.cost_per_dose_unit|money }} / {{ product.dose_unit }}</td><td>{{ product.dose_per_head|compact }}</td><td>{{ product.whp_days|default_if_none:'Not recorded' }}</td><td>{{ product.esi_days|default_if_none:'Not recorded' }}</td><td>{{ product.restriction_days }}</td>{% endif %}</tr></tbody>
+</table></div>
+{% if usage %}
+<h2>Feeding summary</h2>
+<div class="table"><table><thead><tr><th>Distinct cattle fed</th><th>Stock entry date</th><th>Time held</th><th>Total quantity fed</th><th>Latest feeding date</th></tr></thead>
+<tbody><tr><td>{{ usage.cattle|default_if_none:'Not recorded' }}</td><td>{{ usage.entry|date:'d/m/Y'|default:'Not recorded' }}</td><td>{% if usage.held_days is not None %}{{ usage.held_days }} days{% else %}Not recorded{% endif %}</td><td>{{ usage.total|compact }}{% if usage.total is not None %} {{ usage.unit }}{% endif %}</td><td>{{ usage.latest|user_time:user|default_if_none:'Not recorded' }}</td></tr></tbody></table></div>
+{% endif %}
+<h2>Recorded {% if kind == 'feed' %}Feeding{% else %}Treatment{% endif %} Activity</h2>
+<p>PIC {{ user.pic.number }}</p>
+{% if activity %}
+<div class="table"><table><thead><tr><th>Date</th><th>Mob</th>{% if kind == 'chemical' %}<th>Cattle</th>{% endif %}<th>Quantity used</th><th>Head count</th><th>Cost</th><th>Notes</th><th>Status</th></tr></thead>
+<tbody>{% for entry in activity %}<tr><td>{{ entry.date|user_time:user }}</td><td>{{ entry.mob|default:'Not recorded' }}</td>{% if kind == 'chemical' %}<td>{{ entry.cattle|default:'Not recorded' }}</td>{% endif %}<td>{{ entry.quantity|compact }}{% if entry.quantity is not None %} {{ entry.unit }}{% endif %}</td><td>{{ entry.count|default_if_none:'Not recorded' }}</td><td>{{ entry.cost|money }}</td><td>{{ entry.notes|default:'Not recorded' }}</td><td>{{ entry.reversed|yesno:'Reversed,Recorded' }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>No recorded {% if kind == 'feed' %}feeding{% else %}treatment{% endif %} activity for this product on this PIC.</p>{% endif %}
 {% endif %}
 {% if confirmation %}
 <span data-recovery-reviewed hidden></span><h2>Preview</h2>
-<div class="table"><table class="review"><thead><tr><th>Product</th>{% if action == 'remove' %}<th>Quantity removed</th><th>Resulting stock balance</th><th>Retire product</th>{% else %}<th>Field</th><th>Current value</th><th>Proposed value</th>{% endif %}<th>Reason</th></tr></thead><tbody>
-{% for row in changes %}{% if action == 'remove' %}<tr><td>{{ row.product }}</td><td>{{ row.removed|compact }} {{ row.unit }}</td><td>{{ row.after|compact }} {{ row.unit }}</td><td>{{ row.retired|yesno:'Yes,No' }}</td><td>{{ row.reason }}</td></tr>
-{% else %}
-{% if row.balance_changed %}<tr><td>{{ row.product }}</td><td>Remaining stock</td><td>{{ row.before|compact }} {{ row.unit }}</td><td>{{ row.after|compact }} {{ row.unit }}</td><td>{{ row.reason }}</td></tr>{% endif %}
-{% if row.status_changed %}<tr><td>{{ row.product }}</td><td>Retired</td><td>{{ row.before_retired|yesno:'Yes,No' }}</td><td>{{ row.retired|yesno:'Yes,No' }}</td><td>{{ row.reason }}</td></tr>{% endif %}
-{% if not row.balance_changed and not row.status_changed %}<tr><td>{{ row.product }}</td><td>No stock or status change</td><td>{{ row.before|compact }} {{ row.unit }}</td><td>{{ row.after|compact }} {{ row.unit }}</td><td>{{ row.reason }}</td></tr>{% endif %}
-{% endif %}{% endfor %}</tbody></table></div>
-<p>Nothing is saved until you confirm. Historical feeding records and cattle costs are retained.</p>
+<div class="table"><table class="review"><thead><tr><th>Product</th><th>Current Units</th><th>Proposed Units Remaining</th><th>Current Stock</th><th>Proposed Remaining Stock</th>{% if action == 'remove' %}<th>Quantity removed</th><th>Resulting stock balance</th>{% endif %}<th>Retirement status</th><th>Reason</th></tr></thead><tbody>
+{% for row in changes %}<tr><td>{{ row.product }}{% if row.batch %} · Batch {{ row.batch }}{% endif %}</td><td>{{ row.before_units|compact }}</td><td>{{ row.units|compact }}</td><td>{{ row.before|compact }} {{ row.unit }}</td><td>{{ row.after|compact }} {{ row.unit }}</td>{% if action == 'remove' %}<td>{{ row.removed|compact }} {{ row.unit }}</td><td>{{ row.after|compact }} {{ row.unit }}</td>{% endif %}<td>{{ row.before_retired|yesno:'Retired,Current' }} → {{ row.retired|yesno:'Retired,Current' }}</td><td>{{ row.reason }}</td></tr>{% endfor %}
+</tbody></table></div>
 <form method="post" data-recovery>{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}"><input type="hidden" name="confirmed_payload" value="{{ confirmation }}"><button>Save</button></form>
-<a href="">Return to form</a>
+<a href="{{ selection_url }}">Return to form</a>
 {% elif form %}
 {% if product %}<h2>{{ title }}</h2>{% endif %}
 <p>To change the price, retire this product, then add it again with the new price.</p>
-<p>{% if action == 'remove' %}Record the actual balance after removal and choose whether to retire each product. Leaving the balance unchanged retires the record without a stock deduction.{% else %}Enter actual balances and retirement status. These audited corrections do not reprice past cattle costs.{% endif %}</p>
+<p>{% if action == 'remove' %}Record the actual balance after removal and choose whether to retire each product. Leaving the balance unchanged retires the record without a stock deduction.{% else %}Enter the units remaining and retirement status.{% endif %}</p>
 <form method="post" class="entry-form" data-recovery>{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}"><input type="hidden" name="selection_token" value="{{ selection_token }}"><input type="hidden" name="task" value="preview">{{ form.non_field_errors }}
-{% for item,fields in form.groups %}<fieldset><legend>{{ item.name }}</legend><div class="entry-fields">{% for field in fields %}<div>{% if field.field.widget.input_type == 'checkbox' %}<label class="check">{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}</div></fieldset>{% endfor %}<button>Preview</button></form>
-{% endif %}<p><a class="button" href="{% url 'feed_inventory' %}">Return to Feed Inventory</a></p>
+{% for item,fields,current_stock in form.groups %}<fieldset><legend>{{ item.name }}{% if item.batch %} · Batch {{ item.batch }}{% endif %}</legend><p>Quantity/Item: {{ item.package_size|compact }} {{ item.stock_unit }}</p><p>Remaining Stock: <output data-stock-total>{{ current_stock|compact }}</output> {{ item.stock_unit }}</p><div class="entry-fields">{% for field in fields %}<div>{% if field.field.widget.input_type == 'checkbox' %}<label class="check">{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}{{ field.errors }}</div>{% endfor %}</div></fieldset>{% endfor %}<button>Preview</button></form>
+{% endif %}<p><a class="button" href="{% url inventory_route %}">Return to {{ label }} Inventory</a></p>
+{% if form %}<script src="{% static 'herd/stock-edit.js' %}" defer></script>{% endif %}
 {% endblock %}

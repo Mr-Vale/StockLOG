@@ -20,7 +20,7 @@
 {% else %}
 <form method="post" class="entry-form" data-feed-form data-operation="{{ operation }}" data-recovery>{% csrf_token %}<input type="hidden" name="farm_context" value="{{ request.farm_context }}">
 <input type="hidden" name="task" value="preview">{{ form.non_field_errors }}<div class="entry-fields">
-{% for field in form %}<div data-feed-field="{{ field.name }}" {% if field.name == 'supplier_name' or field.name == 'origin_text' or field.name == 'batch' or field.name == 'declaration_reference' or field.name == 'date_kind' or field.name == 'date_value' or field.name == 'product_tested' %}data-feed-source {% if form.home_grown.value %}hidden{% endif %}{% endif %} {% if field.name == 'residue_test_details' %}data-feed-residue hidden{% endif %}>
+{% for field in form %}<div data-feed-field="{{ field.name }}" {% if not chemical_receipt %}{% if field.name == 'supplier_name' or field.name == 'origin_text' or field.name == 'batch' or field.name == 'declaration_reference' or field.name == 'date_kind' or field.name == 'date_value' or field.name == 'product_tested' %}data-feed-source {% if form.home_grown.value %}hidden{% endif %}{% endif %} {% if field.name == 'residue_test_details' %}data-feed-residue hidden{% endif %}{% endif %}>
 {% if field.field.widget.input_type == 'checkbox' and field.name != 'items' %}<label class="check">{{ field }} {{ field.label }}</label>{% else %}{{ field.label_tag }}{{ field }}{% endif %}{{ field.errors }}{% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}</div>{% endfor %}
 </div><button data-feed-preview>{% if operation == 'feed' %}Preview Effect{% else %}Preview{% endif %}</button></form>
 {% endif %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import feed, feed_inventory, home, views
+from . import chemical, feed, feed_inventory, home, views
 
 urlpatterns = [
     path("properties/add/", home.add_property, name="add_property"),
@@ -25,6 +25,9 @@ urlpatterns = [
     path("inventory/chemical/", feed.inventory_page, {"kind": "chemical"}, name="chemical_inventory"),
     path("inventory/feed/add/", feed.add_feed, name="add_feed"),
     path("inventory/feed/product/<int:pk>/", feed_inventory.product_detail, name="feed_product"),
+    path("inventory/chemical/add/", chemical.add_chemical, name="add_chemical"),
+    path("inventory/chemical/product/<int:pk>/", feed_inventory.product_detail, {"kind": "chemical"}, name="chemical_product"),
+    path("inventory/chemical/<str:action>/", feed_inventory.manage, {"kind": "chemical"}, name="manage_chemical"),
     path("inventory/feed/<str:action>/", feed.manage_feed, name="manage_feed"),
     path("events/", views.events, name="events"),
     path("reports/", views.report_view, name="reports"),
