@@ -1,7 +1,7 @@
 const treatment = document.querySelector('[data-treatment]');
 if (treatment) {
   const products = JSON.parse(document.getElementById('chemical-stock').textContent);
-  const item = treatment.elements.item;
+  const item = treatment.elements.namedItem('item');
   const date = treatment.elements.treatment_date;
   const dose = treatment.elements.dose;
   const doseField = treatment.querySelector('[data-treatment-dose]');

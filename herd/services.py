@@ -874,7 +874,7 @@ def receipt(actor, event, data):
             if data.get(field) not in (None, ""):
                 days = number(data[field], nonnegative=True)
                 if days != int(days) or days > 2147483647:
-                    raise ValidationError("WHP and ESI must be whole nonnegative days.")
+                    raise ValidationError("WHP and ESI must be whole nonnegative days within the supported range.")
                 spec[field] = int(days)
                 spec["restriction_days"] = max(spec["restriction_days"], int(days))
         if data.get("dose_per_head") not in (None, ""):
@@ -1137,7 +1137,11 @@ def treat(actor, event, data):
             def restriction_date(period):
                 if period is None:
                     return None
-                return calendar_date(actor, clock.calendar_days(event.effective_at, period, actor.property.timezone))
+                try:
+                    end = clock.calendar_days(event.effective_at, period, actor.property.timezone)
+                except (OverflowError, ValueError):
+                    raise ValidationError("The recorded restriction period exceeds the supported calendar.")
+                return calendar_date(actor, end)
 
             product.update({
                 "balance": item.balance, "base_unit": item.base_unit, "dose": dose, "dose_unit": unit,

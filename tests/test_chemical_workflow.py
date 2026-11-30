@@ -7,7 +7,7 @@ from herd import clock
 from herd.feed import today
 from herd.models import PIC, Allocation, Audit, Event, Inventory, Property, Restriction, StockPosting
 
-from .test_business_rules import T, setup_mob, stock
+from .test_business_rules import T, setup_mob
 from .test_feed_inventory import preview, save
 from .test_feed_workflows import add, client_for, issue
 from .test_foundations import run
@@ -80,8 +80,8 @@ def test_chemical_add_selection_details_and_precise_units(farm):
             assert save(client, context, reviewed, path=detail_path).url == detail_path
             item.refresh_from_db()
             assert item.balance == Decimal("7500.000000000001") and item.retired
-            assert not StockPosting.objects.filter(event__kind="feed_adjust", event__details__action="selected_edit",
-                                                   event__details__changes__0__reason="Retire only").exists()
+            retirement = Event.objects.filter(kind="feed_adjust").last()
+            assert not StockPosting.objects.filter(event=retirement).exists()
             remove = base + "retire/"
             selected = client.post(remove, {"farm_context": context, "task": "select", "selected_ids": [second]})
             reviewed = preview(client, context, selected, {
@@ -143,6 +143,7 @@ def test_treatment_uses_batch_defaults_refreshes_preview_and_keeps_history(farm)
         assert client.get(f"/inventory/chemical/product/{foreign.pk}/").status_code == 404
         assert "item" in client.post(path, {**payload, "item": foreign.pk}).context["form"].errors
         actor.pic = PIC.objects.create(property=prop, number="0TEST002")
+        actor.save(update_fields=["pic"])
         other_pic_client, other_context = client_for(actor)
         assert not other_pic_client.get(f"/inventory/chemical/product/{item_id}/").context["activity"]
         wrong_mob = other_pic_client.post(path, {**payload, "farm_context": other_context})
