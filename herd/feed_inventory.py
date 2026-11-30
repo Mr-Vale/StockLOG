@@ -277,6 +277,7 @@ def details_context(request, item):
     return dict(
         product=item, usage=usage(request.user, item) if item.kind == "feed" else None,
         feed_unit=unit_for(item), stock_total=stock_in_item_unit(item),
+        product_units=units_remaining(item),
         activity=list(activity(request.user, item)),
     )
 

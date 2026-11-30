@@ -374,6 +374,10 @@ def reviewed_workflow(request, operation, form_class, title, *, destination="fee
         ctx["error"] = "; ".join(getattr(exc, "messages", [str(exc)]))
         if state:
             initial = state["data"]
+            if ctx["chemical_receipt"] and "effective_at" in initial:
+                at = datetime.fromtimestamp(int(initial["effective_at"]), ZoneInfo(actor.property.timezone))
+                initial = {**initial, "effective_at": at.strftime("%Y-%m-%dT%H:%M:%S"),
+                           "time_offset": at.strftime("%z")}
             if operation == "feed_adjust":
                 initial = {"items": [str(r["item"]) for r in initial["rows"]], "reason": initial["reason"],
                            **{"balance_" + str(r["item"]): r.get("actual") for r in initial["rows"]}}
