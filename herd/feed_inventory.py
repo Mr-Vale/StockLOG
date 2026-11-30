@@ -315,10 +315,9 @@ def edit_workflow(request, action, single=None, kind="feed"):
             try:
                 services.execute(request.user, state["key"], "feed_adjust", state["data"], state["version"])
             except (ValidationError, IntegrityError) as exc:
-                items = selected_items(request.user, state["ids"], action)
                 token, items = selection(request, action, ids=state["ids"], kind=kind)
                 entered = {str(row["item"]) + "_" + key: row.get(key)
-                           for row in state["data"]["rows"] for key in ["actual", "retired", "reason"]}
+                           for row in state["data"]["rows"] for key in ["units", "retired", "reason"]}
                 ctx.update(form=ProductEditForm(items, action, entered), selection_token=token,
                            error="; ".join(getattr(exc, "messages", [str(exc)])))
                 return render(request, "herd/feed_edit.html", ctx)
