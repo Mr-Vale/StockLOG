@@ -1053,6 +1053,12 @@ def treat(actor, event, data):
         from .cattle_services import calendar_date, exit_timestamp
 
         exit_timestamp(actor, data["treatment_date"], event.effective_at)
+        on_pic = intervals_at(
+            Presence.objects.filter(pic_id=actor.pic_id, animal__in=animals),
+            event.effective_at, event.effective_order,
+        ).values_list("animal_id", flat=True)
+        if set(on_pic) != {animal.pk for animal in animals}:
+            raise ValidationError("Select cattle present on this PIC on the treatment date.")
         if data.get("mob") and scoped(Mob, actor, data["mob"]).retired:
             raise ValidationError("Select an available mob.")
     performing = data.get("administered_by") or actor.get_full_name() or actor.username

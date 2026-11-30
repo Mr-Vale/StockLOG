@@ -5,7 +5,7 @@ import pytest
 
 from herd import clock
 from herd.feed import today
-from herd.models import PIC, Allocation, Audit, Event, Inventory, Property, Restriction, StockPosting
+from herd.models import PIC, Allocation, Animal, Audit, Event, Inventory, Property, Restriction, StockPosting
 
 from .test_business_rules import T, setup_mob
 from .test_feed_inventory import preview, save
@@ -168,3 +168,25 @@ def test_feed_product_activity_and_unchanged_units(farm):
         )}, path=path)
         assert save(client, context, review, path=path).status_code == 302
         assert Inventory.objects.get(pk=item.pk).balance == item.balance
+
+
+def test_backdated_individual_treatment_uses_event_time_pic(farm):
+    prop, _, actor, _ = farm
+    with clock.at(T):
+        setup_mob(actor, 1)
+        animal = Animal.objects.get()
+        old_day = today(actor).isoformat()
+        item = chemical(actor)
+        other_pic = PIC.objects.create(property=prop, number="0TEST002")
+    with clock.at(T + 86400 * 2):
+        run(actor, "transfer", {"animal": animal.label, "destination_pic": other_pic.number, "nvd": "00000001"})
+        actor.pic = other_pic
+        actor.save(update_fields=["pic"])
+        client, context = client_for(actor)
+        payload = {"farm_context": context, "animal": animal.label, "item": item}
+        old = client.post("/action/treat/", {**payload, "treatment_date": old_day})
+        assert b"present on this PIC on the treatment date" in old.content
+        assert not old.context.get("confirmation")
+        assert client.post("/action/treat/", {
+            **payload, "treatment_date": today(actor).isoformat(),
+        }).context.get("confirmation")

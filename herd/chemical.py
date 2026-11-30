@@ -148,7 +148,8 @@ def treatment(request):
             )
             ctx.update(
                 effects=effects, treatment_date=date.fromisoformat(data["treatment_date"]),
-                expired=bool(data.get("expired_override")),
+                expired=bool(data.get("expired_override")), override_reason=data.get("override_reason"),
+                notes=data.get("notes"),
                 whp_date=parse_date(effects["whp_date"]), esi_date=parse_date(effects["esi_date"]),
                 combined_date=parse_date(effects["combined_date"]),
                 confirmation=signing.dumps(state, salt=salt, compress=True),
