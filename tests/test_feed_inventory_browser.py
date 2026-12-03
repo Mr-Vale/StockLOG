@@ -97,5 +97,15 @@ def test_selection_sort_details_bulk_and_removal(farm, live_server):
         assert db_query(lambda: Inventory.objects.get(pk=first).balance) == 0
         assert not db_query(lambda: Allocation.objects.exists())
         assert db_query(lambda: Audit.objects.filter(action="feed_adjust").count()) == 3
+        show = page.get_by_role("link", name="Show Removed Feed", exact=True)
+        hide = page.get_by_role("link", name="Hide Removed Feed", exact=True)
+        removed = page.get_by_role("link", name="Alpha feed", exact=True)
+        expect(removed).to_have_count(0)
+        show.click()
+        expect(hide).to_be_visible()
+        expect(removed).to_be_visible()
+        hide.click()
+        expect(show).to_be_visible()
+        expect(removed).to_have_count(0)
         assert "AUD" not in page.locator("body").inner_text()
         engine.close()

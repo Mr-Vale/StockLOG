@@ -19,6 +19,6 @@
 <td>{{ row.size|compact }} {{ row.item.stock_unit }}</td><td>{{ row.price|money }}</td><td>{{ row.cost|money }} / {{ row.item.stock_unit }}</td><td>{{ row.feed_unit }}</td><td>{{ row.value|money }}</td><td>{{ row.batch }} {{ row.item.date_kind }} {{ row.date|date:'d/m/Y'|default:'Not recorded' }}</td>
 {% if kind == 'chemical' %}<td>{{ row.dose_cost|money }} / {{ row.feed_unit }}</td><td>{{ row.whp|default_if_none:'Not recorded' }}</td><td>{{ row.esi|default_if_none:'Not recorded' }}</td>{% endif %}
 </tr>{% empty %}<tr><td colspan="{{ column_count }}">No {{ kind }} products to display.</td></tr>{% endfor %}</tbody></table></div>
-</form><p><a href="?removed=1">Show removed {{ kind }}</a></p>
+</form><p>{% if kind == 'feed' %}{% if show_removed %}<a href="?">Hide Removed Feed</a>{% else %}<a href="?removed=1">Show Removed Feed</a>{% endif %}{% else %}<a href="?removed=1">Show removed chemical</a>{% endif %}</p>
 {% if selection_mode %}<script src="{% static 'herd/feed-selection.js' %}" defer></script>{% endif %}
 {% endblock %}

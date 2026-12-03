@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+Feed Inventory can show and hide removed feed. Add Chemical now uses a local
+calendar date, a Veterinary Drug checkbox, source contact fields and a single
+combined WHP / ESI input. Existing receipt history and treatment rules are retained.
+
 ## 0.6.0
 
 Share inventory sorting, selection, unit-based edits and review tables across feed
