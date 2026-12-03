@@ -29,17 +29,18 @@ def test_chemical_add_selection_details_and_precise_units(farm):
         client, context = client_for(actor)
         added = client.post("/inventory/chemical/add/", {
             "farm_context": context, "task": "preview", "name": "Reviewed chemical",
+            "receipt_date": today(actor).isoformat(),
             "packages": "2", "package_size": "5", "package_price": "100",
             "stock_unit": "L", "dose_unit": "mL", "batch": "B2",
             "date_kind": "expiry", "date_value": "2025-01-01",
-            "whp_days": "7", "esi_days": "14", "dose_per_head": "10",
+            "restriction_days": "14", "dose_per_head": "10",
         })
         assert added.context["confirmation"]
         assert not Inventory.objects.exists()
         assert b"<th>Received quantity</th>" in added.content
         assert save(client, context, added, path="/inventory/chemical/add/").url == "/inventory/chemical/"
         item = Inventory.objects.get()
-        assert item.restriction_days == 14 and item.whp_days == 7 and item.esi_days == 14
+        assert item.restriction_days == 14 and item.whp_days is None and item.esi_days is None
         assert item.dose_per_head == 10
         second = chemical(actor, name="Second")
         feed = add(actor)["item"]

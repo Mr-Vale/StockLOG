@@ -290,7 +290,8 @@ def adjust_feed(actor, event, data):
 def inventory_page(request, kind="feed"):
     from .feed_inventory import table
     items = list(scope(Inventory, request.user).filter(kind=kind).order_by("retired", "name"))
-    if not request.GET.get("removed"):
+    show_removed = bool(request.GET.get("removed"))
+    if not show_removed:
         items = [item for item in items if not item.retired]
     confirmed = request.session.pop("feed_confirmed", "")
     try:
@@ -300,7 +301,7 @@ def inventory_page(request, kind="feed"):
     return render(request, "herd/inventory.html", {
         **ctx,
         "confirmed_submission": confirmed,
-        "kind": kind, "items": items, "label": kind.title(),
+        "kind": kind, "items": items, "label": kind.title(), "show_removed": show_removed,
         "inventory_route": kind + "_inventory", "product_route": kind + "_product",
         "manage_route": "manage_" + kind, "add_route": "add_" + kind,
         "activity_url": reverse("workflow", args=["feeding"]) if kind == "feed" else reverse("action", args=["treat"]),
@@ -374,10 +375,6 @@ def reviewed_workflow(request, operation, form_class, title, *, destination="fee
         ctx["error"] = "; ".join(getattr(exc, "messages", [str(exc)]))
         if state:
             initial = state["data"]
-            if ctx["chemical_receipt"] and "effective_at" in initial:
-                at = datetime.fromtimestamp(int(initial["effective_at"]), ZoneInfo(actor.property.timezone))
-                initial = {**initial, "effective_at": at.strftime("%Y-%m-%dT%H:%M:%S"),
-                           "time_offset": at.strftime("%z")}
             if operation == "feed_adjust":
                 initial = {"items": [str(r["item"]) for r in initial["rows"]], "reason": initial["reason"],
                            **{"balance_" + str(r["item"]): r.get("actual") for r in initial["rows"]}}

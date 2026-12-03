@@ -12,7 +12,7 @@ from django.db import IntegrityError
 from django.shortcuts import render
 
 from . import services
-from .cattle_services import exit_timestamp
+from .cattle_services import date_timestamp, exit_timestamp
 from .context import scope
 from .feed import reviewed_workflow, today
 from .forms import ActionForm
@@ -25,23 +25,48 @@ DATE_WIDGET = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 class ChemicalReceiptForm(ActionForm):
     def __init__(self, actor, data=None, **kwargs):
         super().__init__(actor, "receipt", data, **kwargs)
-        for key in ("kind", "feed_type"):
-            del self.fields[key]
+        receipt_fields = (
+            "name", "packages", "package_size", "stock_unit", "package_price",
+            "dose_unit", "batch", "date_kind", "restriction_days", "supplier_name",
+        )
+        self.fields = {key: self.fields[key] for key in receipt_fields}
         for key in ("name", "packages", "package_size", "stock_unit", "package_price", "dose_unit"):
             self.fields[key].required = True
+        self.fields["receipt_date"] = forms.DateField(
+            label="Date", initial=today(actor), widget=DATE_WIDGET,
+        )
+        self.fields["name"].label = "Product Name"
+        self.fields["veterinary_drug"] = forms.BooleanField(label="Veterinary Drug", required=False)
+        self.fields["package_size"].label = "Quantity per Container"
+        self.fields["package_size"].help_text = "(tablets per box, ml per bottle, L per drum etc)"
+        self.fields["supplier_name"].label = "Source Name"
+        self.fields["source_address"] = forms.CharField(label="Source Address", max_length=4000, required=False)
         self.fields["date_value"] = forms.DateField(label="Expiry / manufacture date", required=False, widget=DATE_WIDGET)
         self.fields["restriction_days"].label = "Combined WHP / ESI (days)"
-        self.fields["whp_days"] = forms.IntegerField(label="WHP (days)", required=False, min_value=0, max_value=2147483647)
-        self.fields["esi_days"] = forms.IntegerField(label="ESI (days)", required=False, min_value=0, max_value=2147483647)
         self.fields["dose_per_head"] = forms.DecimalField(
             label="Recorded dose per head (in dose unit)", required=False, max_digits=29,
             decimal_places=12, min_value=0,
             help_text="Enter the recorded fixed dose, when applicable.",
             widget=forms.NumberInput(attrs={"step": "any"}),
         )
+        self.order_fields([
+            "receipt_date", "name", "veterinary_drug", "packages", "package_size",
+            "stock_unit", "package_price", "dose_unit", "dose_per_head", "batch",
+            "date_kind", "date_value", "restriction_days", "supplier_name", "source_address",
+        ])
+
+    def clean(self):
+        data = super().clean()
+        if day := data.get("receipt_date"):
+            try:
+                data["effective_at"] = date_timestamp(self.actor, day)
+            except (ValidationError, ValueError) as exc:
+                self.add_error("receipt_date", exc)
+        return data
 
     def payload(self):
-        return services.clean({**self.cleaned_data, "kind": "chemical"})
+        category = "veterinary" if self.cleaned_data["veterinary_drug"] else "agricultural"
+        return services.clean({**self.cleaned_data, "kind": "chemical", "category": category})
 
 
 @login_required

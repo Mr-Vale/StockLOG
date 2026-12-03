@@ -825,6 +825,11 @@ def receipt(actor, event, data):
     kind = data["kind"]
     if kind not in ["feed", "chemical"] or not str(data.get("name", "")).strip():
         raise ValidationError("Inventory kind and product name are required.")
+    if kind == "chemical" and data.get("receipt_date"):
+        from .cattle_services import date_timestamp
+
+        if event.effective_at != date_timestamp(actor, data["receipt_date"]):
+            raise ValidationError("Receipt date changed. Preview again.")
     size = number(data["package_size"], positive=True)
     price = number(data["package_price"], nonnegative=True)
     count = number(data["packages"], positive=True)
