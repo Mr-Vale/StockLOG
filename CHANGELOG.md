@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+Prepare a replacement patch release after the published v0.6.1 tag pointed to
+a commit declaring version 0.7.0. This patch includes the Feed Inventory toggle
+and Add Chemical changes from 0.6.1. It adds no schema or dependency changes.
+
 ## 0.6.1
 
 Feed Inventory can show and hide removed feed. Add Chemical now uses a local
